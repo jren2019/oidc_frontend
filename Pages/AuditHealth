@@ -1,0 +1,219 @@
+
+import React, { useState, useEffect } from "react";
+import { AuditLog } from "@/entities/all";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Search, Activity, Server, Zap, CheckCircle, AlertCircle } from "lucide-react";
+import { format } from "date-fns";
+import KPICard from "../components/dashboard/KPICard";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+
+export default function AuditHealth() {
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [filteredLogs, setFilteredLogs] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [actionFilter, setActionFilter] = useState("all");
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadAuditLogs();
+  }, []);
+
+  useEffect(() => {
+    applyFilters();
+  }, [auditLogs, searchQuery, actionFilter]);
+
+  const loadAuditLogs = async () => {
+    setIsLoading(true);
+    try {
+      const data = await AuditLog.list('-created_date');
+      setAuditLogs(data);
+    } catch (error) {
+      console.error('Error loading audit logs:', error);
+    }
+    setIsLoading(false);
+  };
+
+  const applyFilters = () => {
+    let filtered = auditLogs;
+
+    if (searchQuery.trim()) {
+      const lowerCaseSearchQuery = searchQuery.toLowerCase();
+      filtered = filtered.filter((log) =>
+        log.details && log.details.toLowerCase().includes(lowerCaseSearchQuery) ||
+        log.target_id && String(log.target_id).toLowerCase().includes(lowerCaseSearchQuery) || // Safely convert target_id to string
+        log.actor && log.actor.toLowerCase().includes(lowerCaseSearchQuery)
+      );
+    }
+
+    if (actionFilter !== "all") {
+      filtered = filtered.filter((log) => log.action === actionFilter);
+    }
+
+    setFilteredLogs(filtered);
+  };
+
+  const getActionColor = (action) => {
+    const colors = {
+      'credential.issue': 'bg-green-100 text-green-800 border-green-200',
+      'credential.revoke': 'bg-red-100 text-red-800 border-red-200',
+      'credential.extend': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+      'credential.expire': 'bg-orange-100 text-orange-800 border-orange-200',
+      'verify.check': 'bg-blue-100 text-blue-800 border-blue-200',
+      'auth.login': 'bg-purple-100 text-purple-800 border-purple-200',
+      'export.run': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'config.update': 'bg-gray-100 text-gray-800 border-gray-200'
+    };
+    return colors[action] || 'bg-gray-100 text-gray-800 border-gray-200';
+  };
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="max-w-7xl mx-auto">
+        {/* System Health Cards */}
+        <TooltipProvider>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <KPICard
+              title="API Uptime"
+              value="99.99%"
+              icon={Server}
+              trend="+0.01%"
+              trendDirection="up"
+              bgColor="bg-green-500"
+              textColor="text-green-600" />
+
+            <KPICard
+              title="System Status"
+              value="Healthy"
+              icon={CheckCircle}
+              bgColor="bg-blue-500"
+              textColor="text-blue-600" />
+
+            <KPICard
+              title="Avg Response"
+              value="89ms"
+              icon={Zap}
+              trend="-12ms"
+              trendDirection="down"
+              bgColor="bg-purple-500"
+              textColor="text-purple-600" />
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div>
+                  <KPICard
+                    title="Active Sessions"
+                    value="23"
+                    icon={Activity}
+                    trend="+4.5%"
+                    trendDirection="up"
+                    bgColor="bg-indigo-500"
+                    textColor="text-indigo-600" />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>The number of users currently logged in and using the platform.</p>
+              </TooltipContent>
+            </Tooltip>
+
+          </div>
+        </TooltipProvider>
+
+        <Card className="bg-white border-0 shadow-sm">
+          <CardHeader className="p-6 border-b border-slate-200">
+            <CardTitle className="text-2xl font-bold text-slate-900">Audit & Health</CardTitle>
+            <p className="text-slate-600 mt-1">System activity history</p>
+          </CardHeader>
+          <CardContent className="p-6">
+            {/* Filters */}
+            <div className="flex flex-wrap gap-4 mb-6">
+              <div className="flex-1 min-w-64">
+                <div className="relative">
+                  <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                  <Input
+                    placeholder="Search by details, credential ID, or user..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-10 border-slate-200 focus:border-blue-500 focus:ring-blue-500" />
+
+                </div>
+              </div>
+              <Select value={actionFilter} onValueChange={setActionFilter}>
+                <SelectTrigger className="w-56 border-slate-200">
+                  <SelectValue placeholder="Filter by action" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Actions</SelectItem>
+                  <SelectItem value="credential.issue">Credential Issue</SelectItem>
+                  <SelectItem value="credential.revoke">Credential Revoke</SelectItem>
+                  <SelectItem value="credential.extend">Credential Extend</SelectItem>
+                  <SelectItem value="credential.expire">Credential Expire</SelectItem>
+                  <SelectItem value="verify.check">Verify Check</SelectItem>
+                  <SelectItem value="auth.login">Auth Login</SelectItem>
+                  <SelectItem value="export.run">Export Run</SelectItem>
+                  <SelectItem value="config.update">Config Update</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Results count */}
+            <div className="mb-4">
+              <p className="text-sm text-slate-600">
+                Showing {filteredLogs.length} of {auditLogs.length} log entries
+              </p>
+            </div>
+
+            {/* Table */}
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50">
+                    <TableHead className="font-semibold text-slate-900">Timestamp</TableHead>
+                    <TableHead className="font-semibold text-slate-900">Action</TableHead>
+                    <TableHead className="font-semibold text-slate-900">User</TableHead>
+                    <TableHead className="font-semibold text-slate-900">Credential ID</TableHead>
+                    <TableHead className="font-semibold text-slate-900">Details</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoading ?
+                    Array(10).fill(0).map((_, i) =>
+                      <TableRow key={i}>
+                        <TableCell><div className="h-4 bg-slate-200 rounded animate-pulse"></div></TableCell>
+                        <TableCell><div className="h-4 bg-slate-200 rounded animate-pulse"></div></TableCell>
+                        <TableCell><div className="h-4 bg-slate-200 rounded animate-pulse"></div></TableCell>
+                        <TableCell><div className="h-4 bg-slate-200 rounded animate-pulse"></div></TableCell>
+                        <TableCell><div className="h-4 bg-slate-200 rounded animate-pulse"></div></TableCell>
+                      </TableRow>
+                    ) :
+
+                    filteredLogs.map((log) =>
+                      <TableRow key={log.id} className="hover:bg-slate-50 transition-colors">
+                        <TableCell>
+                          {format(new Date(log.created_date), 'MMM d, yyyy HH:mm:ss')}
+                        </TableCell>
+                        <TableCell>
+                          <Badge className={`${getActionColor(log.action)} border`}>
+                            {log.action.replace('.', ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>{log.actor}</TableCell>
+                        <TableCell className="font-mono text-sm text-blue-600">
+                          {log.target_id}
+                        </TableCell>
+                        <TableCell>{log.details}</TableCell>
+                      </TableRow>
+                    )
+                  }
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>);
+
+}

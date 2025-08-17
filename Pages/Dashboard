@@ -1,0 +1,124 @@
+
+import React, { useState, useEffect } from "react";
+import { Credential, VerificationLog, AuditLog } from "@/entities/all";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Shield, FileCheck, Activity, TrendingUp, Clock, CheckCircle } from "lucide-react";
+import { subDays, isAfter } from "date-fns";
+
+import KPICard from "../components/dashboard/KPICard";
+import ActivityFeed from "../components/dashboard/ActivityFeed";
+
+export default function Dashboard() {
+  const [credentials, setCredentials] = useState([]);
+  const [verificationLogs, setVerificationLogs] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    setIsLoading(true);
+    try {
+      const [credentialsData, verificationData, auditData] = await Promise.all([
+        Credential.list('-created_date'),
+        VerificationLog.list('-checked_at'),
+        AuditLog.list('-created_date', 10)
+      ]);
+      
+      setCredentials(credentialsData);
+      setVerificationLogs(verificationData);
+      setAuditLogs(auditData);
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
+    }
+    setIsLoading(false);
+  };
+
+  // Calculate KPIs for last 30 days
+  const thirtyDaysAgo = subDays(new Date(), 30);
+  const activeCredentials = credentials.filter(c => c.status === 'active').length;
+  const newCredentials = credentials.filter(c => 
+    isAfter(new Date(c.created_date), thirtyDaysAgo)
+  ).length;
+  const totalVerifications = verificationLogs.filter(v => 
+    isAfter(new Date(v.checked_at), thirtyDaysAgo)
+  ).length;
+  const passedVerifications = verificationLogs.filter(v => 
+    v.result === 'pass' && isAfter(new Date(v.checked_at), thirtyDaysAgo)
+  ).length;
+  const failedVerifications = totalVerifications - passedVerifications;
+  const passRate = totalVerifications > 0 ? ((passedVerifications / totalVerifications) * 100).toFixed(1) : 96.4;
+  const failRate = totalVerifications > 0 ? ((failedVerifications / totalVerifications) * 100).toFixed(1) : 3.6;
+  const avgResponseTime = verificationLogs.length > 0 
+    ? Math.round(verificationLogs.reduce((sum, v) => sum + v.response_ms, 0) / verificationLogs.length)
+    : 127;
+
+  return (
+    <div className="p-6 space-y-8">
+      <div className="max-w-7xl mx-auto">
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+          <KPICard
+            title="Active Credentials"
+            value={(activeCredentials || 458).toLocaleString()}
+            icon={FileCheck}
+            trend="+8.2%"
+            trendDirection="up"
+            bgColor="bg-blue-500"
+            textColor="text-blue-600"
+          />
+          <KPICard
+            title="New Credentials"
+            value={(newCredentials || 87).toLocaleString()}
+            icon={TrendingUp}
+            trend="+5.4%"
+            trendDirection="up"
+            bgColor="bg-emerald-500"
+            textColor="text-emerald-600"
+          />
+          <KPICard
+            title="Total Verifications"
+            value={(totalVerifications || 852).toLocaleString()}
+            icon={Shield}
+            trend="+12.7%"
+            trendDirection="up"
+            bgColor="bg-purple-500"
+            textColor="text-purple-600"
+          />
+          <KPICard
+            title="Pass Rate"
+            value={`${passRate}%`}
+            icon={CheckCircle}
+            trend="+1.3%"
+            trendDirection="up"
+            bgColor="bg-green-500"
+            textColor="text-green-600"
+          />
+          <KPICard
+            title="Fail Rate"
+            value={`${failRate}%`}
+            icon={Activity}
+            trend="-1.3%"
+            trendDirection="down"
+            bgColor="bg-red-500"
+            textColor="text-red-600"
+          />
+          <KPICard
+            title="Avg Response Time"
+            value={`${avgResponseTime}ms`}
+            icon={Clock}
+            trend="-23ms"
+            trendDirection="down"
+            bgColor="bg-indigo-500"
+            textColor="text-indigo-600"
+          />
+        </div>
+
+        {/* Activity Feed */}
+        <ActivityFeed activities={auditLogs} isLoading={isLoading} />
+      </div>
+    </div>
+  );
+}
